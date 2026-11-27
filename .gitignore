@@ -1,1 +1,5 @@
 /target
+# Variant folders are separate repos (private results repos clone in here).
+# Only the fictional example variant ships with the template.
+/variants/*
+!/variants/example/

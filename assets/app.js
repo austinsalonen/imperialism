@@ -20,26 +20,85 @@
   };
 
   // ---------- boot ----------
+  // Data embedded in the page as gzip+base64 (<script id="state-gz">, <script id="map-gz">);
+  // falls back to the JSON API when a blob is absent.
+  async function inflate(id) {
+    const node = document.getElementById(id);
+    const b64 = node && node.textContent.trim();
+    if (!b64) return null;
+    const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+    const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
+    return JSON.parse(await new Response(stream).text());
+  }
+  async function load(id, url) {
+    try { const d = await inflate(id); if (d) return d; } catch (e) { console.warn('embedded', id, 'unreadable, fetching', e); }
+    return fetch(url).then(r => r.json());
+  }
+
   async function boot() {
-    const [map, game] = await Promise.all([
-      fetch('/api/map').then(r => r.json()),
-      fetch('/api/state').then(r => r.json()),
-    ]);
+    let [map, game] = await Promise.all([load('map-gz', '/api/map'), load('state-gz', '/api/state')]);
+    if (!map.neighbors) map = await fetch('/api/map', { cache: 'reload' }).then(r => r.json()); // stale pre-ETag cache
     S.map = map; S.game = game;
     buildSvg();
-    applyLeague();
-    const target = hashStep() ?? game.steps.length;
-    S.owner = game.initial.slice();
-    S.step = 0;
-    paintAll();
-    goTo(target, { animate: false });
-    connectLive();
+    const wanted = hashSeason();
+    if (wanted && wanted !== game.season && (game.seasons || []).includes(wanted)) {
+      S.game = game; applyLeague();
+      await loadSeason(wanted);
+      if (hashStep() !== null) goTo(hashStep(), { animate: false });
+    } else {
+      applyLeague();
+      const target = hashStep() ?? game.steps.length;
+      S.owner = game.initial.slice();
+      S.step = 0;
+      paintAll();
+      goTo(target, { animate: false });
+    }
+    if (window.IMPERIALISM_STATIC) {
+      const live = $('live'); live.textContent = 'static snapshot'; live.className = 'badge';
+      $('dl').hidden = true;
+    } else {
+      connectLive();
+    }
     bindControls();
   }
 
   function hashStep() {
     const m = location.hash.match(/step=(\d+)/);
     return m ? +m[1] : null;
+  }
+  function hashSeason() {
+    const m = location.hash.match(/season=([^&]+)/);
+    return m ? decodeURIComponent(m[1]) : null;
+  }
+  function setHash() {
+    const n = S.game.steps.length;
+    const parts = [];
+    if (S.game.season !== S.game.seasons[0]) parts.push(`season=${encodeURIComponent(S.game.season)}`);
+    if (S.step !== n) parts.push(`step=${S.step}`);
+    history.replaceState(null, '', parts.length ? '#' + parts.join('&') : location.pathname);
+  }
+
+  // Switch seasons: embedded blob first (static export), then the API.
+  async function loadSeason(season) {
+    let data = null;
+    try { data = await inflate(`state-gz-${season}`); } catch (e) { /* fall through */ }
+    if (!data) data = await fetch(`/api/state?season=${encodeURIComponent(season)}`).then(r => { if (!r.ok) throw new Error(`season ${season}: ${r.status}`); return r.json(); });
+    stop();
+    S.game = data; S.pending = null; S.selected = null; $('counties').classList.remove('dim');
+    applyLeague();
+    S.owner = data.initial.slice(); S.step = 0;
+    paintAll();
+    goTo(data.steps.length, { animate: false });
+  }
+  function fillSeasons() {
+    const sel = $('season');
+    const list = S.game.seasons || [S.game.season];
+    sel.innerHTML = list.map(x => `<option value="${esc(x)}"${x === S.game.season ? ' selected' : ''}>${esc(x)}</option>`).join('');
+    sel.hidden = list.length < 2;
+    if (!sel.dataset.bound) {
+      sel.dataset.bound = '1';
+      sel.addEventListener('change', () => loadSeason(sel.value).catch(e => { console.error(e); sel.value = S.game.season; }));
+    }
   }
 
   // ---------- svg construction ----------
@@ -82,8 +141,10 @@
 
   function applyLeague() {
     const g = S.game;
-    $('title').textContent = `${g.league.name} ${g.league.season} Imperialism Map`.trim();
-    document.title = `${g.league.name} Imperialism Map`;
+    $('title').childNodes[0].textContent = `${g.league.name} ${g.season} Imperialism Map `;
+    document.title = `${g.league.name} ${g.season} Imperialism Map`;
+    fillSeasons();
+    $('dl').href = `/map.svg?season=${encodeURIComponent(g.season)}`;
     $('subtitle').textContent = g.league.description || `${g.teams.length} teams · ${S.map.counties.length} counties · beat a team, take its land`;
     $('sample').hidden = !g.sample;
     $('counties-total').textContent = `${S.map.counties.length} counties`;
@@ -120,21 +181,35 @@
 
   function forward(idx, fx) {
     const s = S.game.steps[idx];
-    for (const [c, , to] of s.transfers) { S.owner[c] = to; paint(c); }
-    if (fx) effects(s, true);
+    for (const c of s.transfers) { S.owner[c] = s.winner; paint(c); }
+    if (fx && s.transfers.length) effects(s, true);
   }
   function backward(idx, fx) {
     const s = S.game.steps[idx];
-    for (const [c, from] of s.transfers) { S.owner[c] = from; paint(c); }
-    if (fx) effects(s, false);
+    for (const c of s.transfers) { S.owner[c] = s.loser; paint(c); }
+    if (fx && s.transfers.length) effects(s, false);
+  }
+
+  // Steps where nothing could change hands (ties, landless losers) are kept in the history and
+  // on the slider, but playback and the arrow keys jump straight over them.
+  function moved(i) { return S.game.steps[i].transfers.length > 0; }
+  function nextKey(step) {
+    const steps = S.game.steps;
+    for (let i = step; i < steps.length; i++) if (moved(i)) return i + 1;
+    return steps.length;
+  }
+  function prevKey(step) {
+    for (let i = step - 2; i >= 0; i--) if (moved(i)) return i + 1;
+    return 0;
   }
 
   function goTo(target, { animate = true } = {}) {
     const n = S.game.steps.length;
     target = Math.max(0, Math.min(n, target));
-    const dist = Math.abs(target - S.step);
     const gC = $('counties');
-    const fx = animate && dist === 1;
+    let crossed = 0;
+    for (let i = Math.min(S.step, target); i < Math.max(S.step, target); i++) if (moved(i)) crossed++;
+    const fx = animate && crossed <= 1;
     if (!fx) gC.classList.add('instant');
     while (S.step < target) { forward(S.step, fx); S.step++; }
     while (S.step > target) { S.step--; backward(S.step, fx); }
@@ -146,9 +221,14 @@
     const g = S.game, n = g.steps.length;
     $('slider').value = S.step;
     $('stepinfo').textContent = `step ${S.step} / ${n}`;
-    history.replaceState(null, '', S.step === n ? location.pathname : `#step=${S.step}`);
+    setHash();
     $('b-first').disabled = $('b-prev').disabled = S.step === 0;
     $('b-next').disabled = $('b-last').disabled = S.step === n;
+    if (!S.playing) {
+      const atEnd = S.step === n && n > 0;
+      $('b-play').textContent = atEnd ? '↻' : '▶';
+      $('b-play').title = atEnd ? 'Replay from the opening map (space)' : 'Play / pause (space)';
+    }
 
     // counts & areas
     S.counts = new Array(g.teams.length).fill(0);
@@ -253,7 +333,7 @@
     const fx = $('fx');
     const w = S.game.teams[step.winner], l = S.game.teams[step.loser];
     const cls = fwd ? 'taken' : 'lost';
-    for (const [c] of step.transfers) {
+    for (const c of step.transfers) {
       const p = S.paths[c];
       p.classList.remove('taken', 'lost');
       void p.offsetWidth; // restart animation
@@ -304,22 +384,27 @@
 
   // ---------- controls ----------
   function bindControls() {
-    $('b-first').onclick = () => { stop(); goTo(0); };
-    $('b-prev').onclick = () => { stop(); goTo(S.step - 1); };
-    $('b-next').onclick = () => { stop(); goTo(S.step + 1); };
-    $('b-last').onclick = () => { stop(); goTo(S.game.steps.length); };
-    $('b-play').onclick = () => (S.playing ? stop() : play());
-    $('slider').oninput = (e) => { stop(); goTo(+e.target.value); };
+    // Buttons drop focus after a click so the space bar always means play/pause and never
+    // re-activates the last button pressed (which made "space" after ⏮ jump back to the start).
+    const bind = (id, fn) => { $(id).addEventListener('click', (e) => { fn(); e.currentTarget.blur(); }); };
+    bind('b-first', () => { stop(); goTo(0); });
+    bind('b-prev', () => { stop(); goTo(prevKey(S.step)); });
+    bind('b-next', () => { stop(); goTo(nextKey(S.step)); });
+    bind('b-last', () => { stop(); goTo(S.game.steps.length); });
+    bind('b-play', () => (S.playing ? stop() : play()));
+    $('slider').oninput = (e) => { const v = +e.target.value; stop(); goTo(v); };
+    $('slider').addEventListener('change', (e) => e.target.blur());
     $('newresults').onclick = () => { applyPending(); goTo(S.game.steps.length, { animate: false }); };
     document.addEventListener('keydown', (e) => {
-      if (e.target.tagName === 'SELECT' || e.target.tagName === 'INPUT') return;
-      if (e.key === 'ArrowRight') { stop(); goTo(S.step + 1); }
-      else if (e.key === 'ArrowLeft') { stop(); goTo(S.step - 1); }
+      if (e.target.tagName === 'SELECT' || (e.target.tagName === 'INPUT' && e.key !== ' ')) return;
+      if (e.key === 'ArrowRight') { stop(); goTo(nextKey(S.step)); }
+      else if (e.key === 'ArrowLeft') { stop(); goTo(prevKey(S.step)); }
       else if (e.key === 'Home') { stop(); goTo(0); }
       else if (e.key === 'End') { stop(); goTo(S.game.steps.length); }
       else if (e.key === ' ') { e.preventDefault(); S.playing ? stop() : play(); }
       else if (e.key === 'Escape' && S.selected !== null) select(S.selected);
     });
+    document.addEventListener('keyup', (e) => { if (e.key === ' ' && e.target.tagName === 'BUTTON') e.preventDefault(); });
     const obs = new MutationObserver(refreshSelection);
     obs.observe($('counties'), { attributes: true, subtree: true, attributeFilter: ['style'] });
   }
@@ -331,12 +416,13 @@
   function tick() {
     if (!S.playing) return;
     if (S.step >= S.game.steps.length) { stop(); return; }
-    goTo(S.step + 1);
+    goTo(nextKey(S.step));
     S.timer = setTimeout(tick, +$('speed').value);
   }
   function stop() {
     S.playing = false; clearTimeout(S.timer);
     $('b-play').classList.remove('playing'); $('b-play').textContent = '▶';
+    render();
   }
 
   // ---------- live updates (SSE) ----------
@@ -348,8 +434,9 @@
     es.onmessage = async (e) => {
       const msg = JSON.parse(e.data);
       if (msg.type !== 'update') return;
-      const fresh = await fetch('/api/state').then(r => r.json());
-      onUpdate(fresh);
+      // Any change reloads whichever season is on screen (season files or league.toml may have changed).
+      const fresh = await fetch(`/api/state?season=${encodeURIComponent(S.game.season)}`).then(r => r.ok ? r.json() : null);
+      if (fresh) onUpdate(fresh);
     };
   }
 
@@ -365,7 +452,7 @@
 
   function onUpdate(fresh) {
     const old = S.game;
-    const extension = sameTeams(old, fresh) && fresh.steps.length >= old.steps.length && samePrefix(old, fresh);
+    const extension = fresh.season === old.season && sameTeams(old, fresh) && fresh.steps.length >= old.steps.length && samePrefix(old, fresh);
     if (!extension) {
       // History or league changed: rebuild from scratch, keep the viewer's position.
       const keep = S.step;
@@ -377,12 +464,12 @@
       return;
     }
     const atEnd = S.step === old.steps.length;
-    S.game = fresh; $('slider').max = fresh.steps.length;
+    S.game = fresh; $('slider').max = fresh.steps.length; fillSeasons();
     $('sample').hidden = !fresh.sample;
     if (atEnd && !S.playing) {
       // Walk through the new results one at a time with full animation.
       const walk = () => {
-        if (S.step < S.game.steps.length) { goTo(S.step + 1); setTimeout(walk, 1400); }
+        if (S.step < S.game.steps.length) { goTo(nextKey(S.step)); setTimeout(walk, 1400); }
       };
       walk();
     } else {

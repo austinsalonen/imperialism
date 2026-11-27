@@ -1,7 +1,7 @@
 //! Builds the projected county map and replays game results into an ownership history.
 
 use crate::geo;
-use crate::model::{Game, GamesFile, League, LeagueFile, Rules};
+use crate::model::{GamesFile, League, LeagueFile, Rules};
 use crate::projection::{AlbersUsa, Region};
 use crate::topo::Topology;
 use anyhow::{Context, Result};
@@ -153,13 +153,16 @@ pub struct Step {
     pub score: Option<[u32; 2]>,
     pub tie: bool,
     pub note: String,
-    /// `[county_index, from_team, to_team]`
-    pub transfers: Vec<[usize; 3]>,
+    /// Counties that moved from `loser` to `winner` at this step (indexes into the map).
+    pub transfers: Vec<usize>,
 }
 
 #[derive(Serialize, Clone)]
 pub struct GameState {
     pub version: u64,
+    /// Season this state describes, and every season that has a results file.
+    pub season: String,
+    pub seasons: Vec<String>,
     pub league: League,
     pub rules: Rules,
     pub sample: bool,
@@ -175,8 +178,8 @@ impl GameState {
     pub fn owners_at(&self, step: usize) -> Vec<usize> {
         let mut owner = self.initial.clone();
         for s in self.steps.iter().take(step) {
-            for t in &s.transfers {
-                owner[t[0]] = t[2];
+            for &c in &s.transfers {
+                owner[c] = s.winner;
             }
         }
         owner
@@ -243,11 +246,14 @@ pub fn replay(map: &MapData, league: &LeagueFile, games: &GamesFile, version: u6
         }
     }
 
-    let index: HashMap<&str, usize> = teams.iter().enumerate().map(|(i, t)| (t.id.as_str(), i)).collect();
+    let index = team_index(&league.teams);
     let mut owner = initial.clone();
     let mut steps = Vec::new();
     for (n, g) in games.games.iter().enumerate() {
-        let (Some(&w), Some(&l)) = (index.get(g.winner.as_str()), index.get(g.loser.as_str())) else {
+        let (Some(&w), Some(&l)) = (
+            index.get(&g.winner.to_ascii_uppercase()),
+            index.get(&g.loser.to_ascii_uppercase()),
+        ) else {
             warnings.push(format!(
                 "game #{} ({} over {}): unknown team id, skipped",
                 n + 1,
@@ -273,7 +279,7 @@ pub fn replay(map: &MapData, league: &LeagueFile, games: &GamesFile, version: u6
                 if league.rules.loser_keeps_home && teams[l].home == Some(ci) {
                     continue;
                 }
-                transfers.push([ci, l, w]);
+                transfers.push(ci);
                 *o = w;
             }
         }
@@ -292,6 +298,8 @@ pub fn replay(map: &MapData, league: &LeagueFile, games: &GamesFile, version: u6
 
     GameState {
         version,
+        season: String::new(),
+        seasons: Vec::new(),
         league: league.league.clone(),
         rules: league.rules.clone(),
         sample: games.sample,
@@ -389,6 +397,30 @@ fn map_fill(color: &str, color2: &str, auto: bool) -> String {
     }
 }
 
+/// Load one season's results from the variant folder and replay them.
+pub fn season_state(map: &MapData, league: &LeagueFile, dir: &std::path::Path, season: &str, version: u64) -> Result<GameState> {
+    let current = league.league.season.as_str();
+    let games = crate::model::load_games(dir, season, current)?;
+    // Only teams that were members that season take part.
+    let mut league = league.clone();
+    league.teams.retain(|t| t.active_in(season));
+    let mut st = replay(map, &league, &games, version);
+    st.season = season.to_string();
+    st.seasons = crate::model::list_seasons(dir, current);
+    Ok(st)
+}
+
+/// Upper-cased id / abbreviation / alias -> team index.
+pub fn team_index(teams: &[crate::model::Team]) -> HashMap<String, usize> {
+    let mut m = HashMap::new();
+    for (i, t) in teams.iter().enumerate() {
+        for k in std::iter::once(&t.id).chain(std::iter::once(&t.abbr)).chain(t.aliases.iter()) {
+            m.entry(k.to_ascii_uppercase()).or_insert(i);
+        }
+    }
+    m
+}
+
 fn nearest_county(map: &MapData, x: f64, y: f64) -> Option<usize> {
     map.counties
         .iter()
@@ -420,18 +452,5 @@ pub fn describe(state: &GameState, s: &Step) -> String {
             score,
             s.transfers.len()
         )
-    }
-}
-
-#[allow(dead_code)]
-pub fn game_from_step(s: &Step, state: &GameState) -> Game {
-    Game {
-        date: s.date.clone(),
-        label: s.label.clone(),
-        winner: state.teams[s.winner].id.clone(),
-        loser: state.teams[s.loser].id.clone(),
-        score: s.score,
-        tie: s.tie,
-        note: s.note.clone(),
     }
 }

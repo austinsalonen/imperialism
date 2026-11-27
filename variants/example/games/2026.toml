@@ -1,0 +1,74 @@
+# Sample results, oldest first. Each game is one step in the history.
+sample = true
+
+[[games]]
+date = "2026-09-06"
+label = "Week 1"
+winner = "BOS"
+loser = "ATL"
+score = [24, 17]
+
+[[games]]
+date = "2026-09-06"
+label = "Week 1"
+winner = "CHI"
+loser = "MIN"
+score = [20, 13]
+
+[[games]]
+date = "2026-09-07"
+label = "Week 1"
+winner = "DEN"
+loser = "DAL"
+score = [31, 28]
+
+[[games]]
+date = "2026-09-07"
+label = "Week 1"
+winner = "SEA"
+loser = "LA"
+score = [17, 14]
+
+[[games]]
+date = "2026-09-13"
+label = "Week 2"
+winner = "CHI"
+loser = "BOS"
+score = [27, 24]
+note = "OT"
+
+[[games]]
+date = "2026-09-13"
+label = "Week 2"
+winner = "DEN"
+loser = "SEA"
+score = [21, 21]
+tie = true
+
+[[games]]
+date = "2026-09-14"
+label = "Week 2"
+winner = "DAL"
+loser = "LA"
+score = [10, 7]
+
+[[games]]
+date = "2026-09-20"
+label = "Week 3"
+winner = "SEA"
+loser = "CHI"
+score = [30, 27]
+
+[[games]]
+date = "2026-09-21"
+label = "Week 3"
+winner = "DEN"
+loser = "MIN"
+score = [34, 10]
+
+[[games]]
+date = "2026-09-27"
+label = "Week 4"
+winner = "ATL"
+loser = "SEA"
+score = [23, 20]

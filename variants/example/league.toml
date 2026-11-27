@@ -1,0 +1,38 @@
+# Example variant: a fictional eight-team league with hand-entered sample results.
+# Copy this folder to make a variant for any US sport, or clone a results repo
+# (NFL, FBS, FCS, ...) into variants/<name>/ next to it.
+#
+# TOML note: `teams` is a root-level key, so it has to come before the [league] and [rules] tables.
+
+teams = [
+  { id = "BOS", name = "Boston Harbormasters",  city = "Boston, MA",        lat = 42.3467, lon = -71.0972,  color = "#0C2340", color2 = "#BD3039", group = "East" },
+  { id = "ATL", name = "Atlanta Peaches",       city = "Atlanta, GA",       lat = 33.7554, lon = -84.4010,  color = "#CE1141", color2 = "#13274F", group = "East" },
+  { id = "CHI", name = "Chicago Gales",         city = "Chicago, IL",       lat = 41.8623, lon = -87.6167,  color = "#0B162A", color2 = "#C83803", group = "North" },
+  { id = "MIN", name = "Minneapolis Lakes",     city = "Minneapolis, MN",   lat = 44.9738, lon = -93.2577,  color = "#4F2683", color2 = "#FFC62F", group = "North" },
+  { id = "DAL", name = "Dallas Longhorns",      city = "Arlington, TX",     lat = 32.7473, lon = -97.0945,  color = "#003594", color2 = "#869397", group = "South" },
+  { id = "DEN", name = "Denver Peaks",          city = "Denver, CO",        lat = 39.7439, lon = -105.0201, color = "#FB4F14", color2 = "#002244", group = "West" },
+  { id = "SEA", name = "Seattle Rainiers",      city = "Seattle, WA",       lat = 47.5952, lon = -122.3316, color = "#002244", color2 = "#69BE28", group = "West" },
+  { id = "LA",  name = "Los Angeles Surf",      city = "Inglewood, CA",     lat = 33.9535, lon = -118.3392, color = "#003594", color2 = "#FFA300", group = "West" },
+]
+
+[league]
+name = "Example League"
+sport = "American football"
+season = "2026"
+description = "8 fictional teams · beat a team, take every county it owns"
+group_label = "Division"
+include_alaska_hawaii = true
+auto_contrast = true
+
+[rules]
+loser_keeps_home = false
+show_ties = true
+
+# Real results come from a feed. Uncomment and point `path` at an ESPN sport, then run
+# `imperialism sync --variant example`. See README.md for the knobs.
+# [source]
+# kind = "espn"
+# path = "football/nfl"
+# regular_weeks = 18
+# post_weeks = 5
+# poll_secs = 600
