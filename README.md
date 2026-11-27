@@ -130,7 +130,8 @@ score = [31, 10]                # optional, [winner, loser]
 Games against teams that are not in the league (FBS vs FCS, exhibitions) are skipped
 with a warning. Order matters: each game is one step in the history.
 
-To make a new variant, copy `variants/example/` and edit the rosters. Nothing in the
+To make a new variant, follow [docs/new-variant.md](docs/new-variant.md) (a step-by-step
+recipe, including the ESPN settings for NFL, FBS and FCS), or copy `variants/example/` and edit the rosters. Nothing in the
 code is football-specific: an MLS, NBA, NHL, MLB, or WNBA variant is just a different
 `league.toml`. Keep a real league in its own repo and clone it into `variants/<name>/`;
 everything under `variants/` except `example/` is ignored by this repo's git.
