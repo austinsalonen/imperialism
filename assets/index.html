@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Imperialism Map</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header id="hdr">
+  <div class="brand">
+    <h1 id="title">Imperialism Map</h1>
+    <div class="sub"><span id="subtitle"></span> <span id="sample" class="badge warn" hidden>sample data</span></div>
+  </div>
+  <div class="status">
+    <span id="live" class="badge">connecting…</span>
+    <span id="newresults" class="badge accent" hidden></span>
+    <a id="dl" class="btn ghost" href="/map.svg" download="map.svg" title="Download current map as SVG">SVG</a>
+  </div>
+</header>
+
+<main id="main">
+  <section id="mapwrap">
+    <svg id="map" viewBox="0 0 975 610" preserveAspectRatio="xMidYMid meet" aria-label="county map"></svg>
+    <div id="tip" hidden></div>
+  </section>
+
+  <aside id="side">
+    <div id="event" class="event">
+      <div class="ev-label" id="ev-label">Opening map</div>
+      <div class="ev-main" id="ev-main"></div>
+      <div class="ev-note" id="ev-note"></div>
+    </div>
+    <div class="standings-hdr">
+      <span>Standings</span>
+      <span class="muted" id="counties-total"></span>
+    </div>
+    <ol id="standings"></ol>
+  </aside>
+</main>
+
+<footer id="controls">
+  <div class="buttons">
+    <button id="b-first" title="Opening map (Home)">⏮</button>
+    <button id="b-prev" title="Previous result (←)">◀</button>
+    <button id="b-play" title="Play / pause (space)">▶</button>
+    <button id="b-next" title="Next result (→)">▶</button>
+    <button id="b-last" title="Latest (End)">⏭</button>
+  </div>
+  <input id="slider" type="range" min="0" max="0" value="0" step="1">
+  <div id="stepinfo" class="muted">step 0 / 0</div>
+  <label class="speed muted">speed
+    <select id="speed">
+      <option value="2200">slow</option>
+      <option value="1300" selected>normal</option>
+      <option value="600">fast</option>
+      <option value="200">blitz</option>
+    </select>
+  </label>
+</footer>
+<script src="/app.js"></script>
+</body>
+</html>

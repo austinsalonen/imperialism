@@ -1,0 +1,214 @@
+# FICTIONAL sample results so the template has something to animate. Replace with real games.
+#   imperialism add-game --variant fbs --winner UGA --loser CLEM --label "Week 1" --score 31-24
+sample = true
+
+[[games]]
+date = "2026-08-29"
+label = "Week 0"
+winner = "HAW"
+loser = "STAN"
+score = [24, 21]
+
+[[games]]
+date = "2026-09-05"
+label = "Week 1"
+winner = "UGA"
+loser = "CLEM"
+score = [31, 24]
+
+[[games]]
+date = "2026-09-05"
+label = "Week 1"
+winner = "TEX"
+loser = "OSU"
+score = [27, 20]
+
+[[games]]
+date = "2026-09-05"
+label = "Week 1"
+winner = "ND"
+loser = "TAMU"
+score = [23, 17]
+
+[[games]]
+date = "2026-09-05"
+label = "Week 1"
+winner = "LSU"
+loser = "MISS"
+score = [35, 28]
+
+[[games]]
+date = "2026-09-05"
+label = "Week 1"
+winner = "BSU"
+loser = "ORST"
+score = [38, 14]
+
+[[games]]
+date = "2026-09-05"
+label = "Week 1"
+winner = "MONT"
+loser = "WYO"
+score = [17, 14]
+note = "FCS opponents are not on this map, so this result is skipped."
+
+[[games]]
+date = "2026-09-05"
+label = "Week 1"
+winner = "KSU"
+loser = "ISU"
+score = [20, 17]
+
+[[games]]
+date = "2026-09-05"
+label = "Week 1"
+winner = "UTAH"
+loser = "BYU"
+score = [24, 10]
+
+[[games]]
+date = "2026-09-05"
+label = "Week 1"
+winner = "MEM"
+loser = "ARST"
+score = [41, 20]
+
+[[games]]
+date = "2026-09-12"
+label = "Week 2"
+winner = "MICH"
+loser = "OU"
+score = [21, 14]
+
+[[games]]
+date = "2026-09-12"
+label = "Week 2"
+winner = "TENN"
+loser = "UGA"
+score = [30, 27]
+
+[[games]]
+date = "2026-09-12"
+label = "Week 2"
+winner = "ORE"
+loser = "WASH"
+score = [34, 31]
+
+[[games]]
+date = "2026-09-12"
+label = "Week 2"
+winner = "TTU"
+loser = "TEX"
+score = [28, 24]
+
+[[games]]
+date = "2026-09-12"
+label = "Week 2"
+winner = "ALA"
+loser = "LSU"
+score = [17, 13]
+
+[[games]]
+date = "2026-09-12"
+label = "Week 2"
+winner = "SDSU"
+loser = "ARIZ"
+score = [23, 20]
+
+[[games]]
+date = "2026-09-12"
+label = "Week 2"
+winner = "JMU"
+loser = "VT"
+score = [27, 21]
+
+[[games]]
+date = "2026-09-12"
+label = "Week 2"
+winner = "TOL"
+loser = "MSU"
+score = [19, 16]
+
+[[games]]
+date = "2026-09-19"
+label = "Week 3"
+winner = "PSU"
+loser = "MICH"
+score = [24, 20]
+
+[[games]]
+date = "2026-09-19"
+label = "Week 3"
+winner = "ALA"
+loser = "TENN"
+score = [31, 17]
+
+[[games]]
+date = "2026-09-19"
+label = "Week 3"
+winner = "KU"
+loser = "KSU"
+score = [26, 23]
+
+[[games]]
+date = "2026-09-19"
+label = "Week 3"
+winner = "ORE"
+loser = "BSU"
+score = [42, 35]
+
+[[games]]
+date = "2026-09-19"
+label = "Week 3"
+winner = "NEB"
+loser = "IOWA"
+score = [14, 10]
+
+[[games]]
+date = "2026-09-19"
+label = "Week 3"
+winner = "TULN"
+loser = "MEM"
+score = [33, 30]
+
+[[games]]
+date = "2026-09-19"
+label = "Week 3"
+winner = "FSU"
+loser = "MIA"
+score = [20, 17]
+
+[[games]]
+date = "2026-09-26"
+label = "Week 4"
+winner = "ND"
+loser = "PSU"
+score = [27, 24]
+
+[[games]]
+date = "2026-09-26"
+label = "Week 4"
+winner = "SMU"
+loser = "TTU"
+score = [38, 35]
+
+[[games]]
+date = "2026-09-26"
+label = "Week 4"
+winner = "AUB"
+loser = "ALA"
+score = [21, 20]
+
+[[games]]
+date = "2026-09-26"
+label = "Week 4"
+winner = "USC"
+loser = "ORE"
+score = [29, 28]
+
+[[games]]
+date = "2026-09-26"
+label = "Week 4"
+winner = "AFA"
+loser = "UNM"
+score = [31, 7]

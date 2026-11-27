@@ -1,0 +1,167 @@
+# Results, oldest first. Each entry is one step in the history.
+# `sample = true` marks this as demo data; these games are FICTIONAL placeholders.
+# Replace with real results, or append with:
+#   imperialism add-game --variant nfl --winner BUF --loser MIA --label "Week 1" --score 27-20
+sample = true
+
+[[games]]
+date = "2026-09-10"
+label = "Week 1"
+winner = "KC"
+loser = "LAC"
+score = [27, 20]
+
+[[games]]
+date = "2026-09-13"
+label = "Week 1"
+winner = "PHI"
+loser = "DAL"
+score = [24, 17]
+
+[[games]]
+date = "2026-09-13"
+label = "Week 1"
+winner = "BUF"
+loser = "NYJ"
+score = [31, 10]
+
+[[games]]
+date = "2026-09-13"
+label = "Week 1"
+winner = "DET"
+loser = "GB"
+score = [28, 24]
+
+[[games]]
+date = "2026-09-13"
+label = "Week 1"
+winner = "SEA"
+loser = "SF"
+score = [20, 17]
+
+[[games]]
+date = "2026-09-14"
+label = "Week 1"
+winner = "MIN"
+loser = "CHI"
+score = [23, 13]
+
+[[games]]
+date = "2026-09-20"
+label = "Week 2"
+winner = "DEN"
+loser = "KC"
+score = [21, 20]
+
+[[games]]
+date = "2026-09-20"
+label = "Week 2"
+winner = "BAL"
+loser = "CLE"
+score = [34, 7]
+
+[[games]]
+date = "2026-09-20"
+label = "Week 2"
+winner = "TB"
+loser = "ATL"
+score = [30, 27]
+
+[[games]]
+date = "2026-09-20"
+label = "Week 2"
+winner = "HOU"
+loser = "DAL"
+score = [19, 16]
+
+[[games]]
+date = "2026-09-20"
+label = "Week 2"
+winner = "DET"
+loser = "MIN"
+score = [17, 14]
+
+[[games]]
+date = "2026-09-21"
+label = "Week 2"
+winner = "LV"
+loser = "SEA"
+score = [26, 23]
+
+[[games]]
+date = "2026-09-27"
+label = "Week 3"
+winner = "BUF"
+loser = "NE"
+score = [38, 21]
+
+[[games]]
+date = "2026-09-27"
+label = "Week 3"
+winner = "PIT"
+loser = "BAL"
+score = [20, 17]
+
+[[games]]
+date = "2026-09-27"
+label = "Week 3"
+winner = "WAS"
+loser = "PHI"
+score = [27, 24]
+
+[[games]]
+date = "2026-09-27"
+label = "Week 3"
+winner = "ARI"
+loser = "DEN"
+score = [24, 21]
+
+[[games]]
+date = "2026-09-27"
+label = "Week 3"
+winner = "NO"
+loser = "TB"
+score = [16, 13]
+
+[[games]]
+date = "2026-09-28"
+label = "Week 3"
+winner = "CIN"
+loser = "IND"
+tie = true
+score = [20, 20]
+
+[[games]]
+date = "2026-10-04"
+label = "Week 4"
+winner = "DET"
+loser = "WAS"
+score = [31, 28]
+
+[[games]]
+date = "2026-10-04"
+label = "Week 4"
+winner = "JAX"
+loser = "HOU"
+score = [22, 19]
+
+[[games]]
+date = "2026-10-04"
+label = "Week 4"
+winner = "LAR"
+loser = "ARI"
+score = [35, 14]
+
+[[games]]
+date = "2026-10-04"
+label = "Week 4"
+winner = "MIA"
+loser = "BUF"
+score = [24, 23]
+
+[[games]]
+date = "2026-10-05"
+label = "Week 4"
+winner = "CAR"
+loser = "NO"
+score = [27, 10]
