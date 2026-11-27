@@ -93,6 +93,7 @@ regular_weeks = 18                 # ESPN weeks in season type 2
 post_weeks = 5                     # ESPN weeks in season type 3
 # extra = [[5, 11], [6, 1]]        # extra (season_type, weeks) pairs; FCS needs this for the spring-2021 season
 poll_secs = 600                    # server re-fetch interval; 0 = off
+live_poll_secs = 60                # live scoreboard poll while games are on; 0 = off
 ```
 
 Known ESPN settings:
@@ -187,7 +188,8 @@ commands: `serve`, `sync`, `export`.
 ## 7. Keeping it current
 
 * While the server runs it re-fetches the current season every `poll_secs` and open
-  pages animate new finals in.
+  pages animate new finals in. While games are on it also polls the live scoreboard
+  every `live_poll_secs`; trailing teams' land pulses toward the leader's color.
 * New season: bump `[league] season`, run `sync`, commit.
 * Realignment: edit `from`/`until`/`group`, re-run `sync` for the affected seasons (the
   roster filter is per season), check the "Division I codes" line again.

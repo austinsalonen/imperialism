@@ -93,6 +93,7 @@ path = "football/nfl"           # ESPN sport path; college: "football/college-fo
 regular_weeks = 18
 post_weeks = 5
 poll_secs = 600                 # server re-fetches the current season this often; 0 = off
+live_poll_secs = 60             # while games are on, poll the live scoreboard this often; 0 = off
 ```
 
 * `lat`/`lon` is the team's **seat**: its stadium or campus. The opening map is the
@@ -153,6 +154,16 @@ was played in spring 2021) have many cancelled games.
 
 While serving, the current season is re-fetched every `poll_secs`; new finals land in
 the file, the watcher reloads, and open pages animate the new results.
+
+Games in progress are shown too. The server reads ESPN's current scoreboard (one small
+request) every `live_poll_secs` while a game is on or about to start, and every five
+minutes otherwise. Scores are pushed to open pages: the side panel lists each game with
+its clock and what is at stake, and on the latest step every county of a trailing team
+slowly alternates between its own color and the leader's, so you can see the land that
+changes hands if the score holds. Ties and landless trailers only appear in the panel.
+When a game goes final the live poll notices and triggers a season sync at once, so the
+transfer animates in without waiting for the next `poll_secs`. `GET /api/live` returns
+the current snapshot; `window.imperialism.setLive(snapshot)` feeds one into a page by hand.
 
 Under the plain rule the league consolidates quickly: every loss hands over an entire
 empire, so the number of teams holding land can only go down. A full NFL season ends

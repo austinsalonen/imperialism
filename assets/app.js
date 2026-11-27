@@ -17,6 +17,8 @@
     paths: [], labels: [], rows: [],
     playing: false, timer: null, selected: null,
     pending: null, // newer game state waiting to be applied
+    live: [], liveSeason: null, // games in progress (server push), mapped to team indexes
+    contested: [], // county indexes currently animating toward a leader's color
   };
 
   // ---------- boot ----------
@@ -273,6 +275,7 @@
       li.classList.toggle('dead', S.counts[ti] === 0);
     });
     $('standings').style.height = (order.length * 32 + 8) + 'px';
+    applyLive();
   }
 
   // ---------- labels: one per connected region ----------
@@ -433,11 +436,81 @@
     es.onerror = () => { live.textContent = 'reconnecting'; live.className = 'badge off'; };
     es.onmessage = async (e) => {
       const msg = JSON.parse(e.data);
-      if (msg.type !== 'update') return;
-      // Any change reloads whichever season is on screen (season files or league.toml may have changed).
-      const fresh = await fetch(`/api/state?season=${encodeURIComponent(S.game.season)}`).then(r => r.ok ? r.json() : null);
-      if (fresh) onUpdate(fresh);
+      if (msg.type === 'hello') {
+        const snap = await fetch('/api/live').then(r => r.ok ? r.json() : null).catch(() => null);
+        if (snap) setLive(snap);
+      } else if (msg.type === 'live') {
+        setLive(msg);
+      } else if (msg.type === 'update') {
+        // Any change reloads whichever season is on screen (season files or league.toml may have changed).
+        const fresh = await fetch(`/api/state?season=${encodeURIComponent(S.game.season)}`).then(r => r.ok ? r.json() : null);
+        if (fresh) onUpdate(fresh);
+      }
     };
+  }
+
+  // ---------- games in progress ----------
+  // The server polls the scoreboard while games are on and pushes {season, games:[{id,label,detail,teams:[idA,idB],score:[a,b]}]}.
+  // At the latest step, every county of a trailing team slowly alternates between its own color and the
+  // leader's: that is the land about to change hands if the score holds. Ties and landless trailers show
+  // only in the panel.
+  function setLive(snap) {
+    S.liveSeason = snap.season;
+    S.live = (snap.games || []).map(g => ({ ...g, idx: g.teams.map(id => S.game.teams.findIndex(t => t.id === id)) }));
+    applyLive();
+  }
+  function liveGames() {
+    if (S.liveSeason !== S.game.season) return [];
+    return S.live.filter(g => g.idx[0] >= 0 && g.idx[1] >= 0);
+  }
+  function applyLive() {
+    for (const c of S.contested) {
+      const p = S.paths[c];
+      p.classList.remove('contested'); p.style.removeProperty('--own'); p.style.removeProperty('--to');
+    }
+    S.contested = [];
+    const games = liveGames();
+    const atEnd = S.step === S.game.steps.length && !S.playing;
+    const badge = $('live');
+    if (badge.classList.contains('live')) badge.textContent = games.length ? `live · ${games.length} in progress` : 'live';
+    renderLivePanel(games, atEnd);
+    if (!games.length || !atEnd) return;
+    const target = new Array(S.game.teams.length).fill(-1); // trailer -> leader
+    for (const g of games) {
+      if (g.score[0] === g.score[1]) continue;
+      const [l, t] = g.score[0] > g.score[1] ? g.idx : [g.idx[1], g.idx[0]];
+      target[t] = l;
+    }
+    const T = S.game.teams;
+    S.owner.forEach((o, i) => {
+      const l = target[o];
+      if (l < 0) return;
+      const p = S.paths[i];
+      p.style.setProperty('--own', T[o].fill); p.style.setProperty('--to', T[l].fill);
+      p.classList.add('contested');
+      S.contested.push(i);
+    });
+  }
+  function renderLivePanel(games, atEnd) {
+    const box = $('livebox');
+    box.hidden = !games.length;
+    if (!games.length) return;
+    const T = S.game.teams;
+    $('livelist').innerHTML = games.map(g => {
+      const [a, b] = g.idx, [sa, sb] = g.score;
+      const sw = (t) => `<span class="sw" style="background:${T[t].fill}"></span>`;
+      const side = (t, sc, lead) => `${sw(t)}<span class="${lead ? 'lead' : ''}">${esc(T[t].abbr)} ${sc}</span>`;
+      let risk;
+      if (sa === sb) risk = 'Tied: nothing would change hands.';
+      else {
+        const [l, t] = sa > sb ? [a, b] : [b, a];
+        const k = S.counts[t];
+        risk = k ? `<b>${esc(T[t].name)}</b> would lose ${k} ${k === 1 ? 'county' : 'counties'} to ${esc(T[l].name)}${atEnd ? '' : ' (shown at the latest step)'}.`
+                 : `${esc(T[t].name)} has no land to lose.`;
+      }
+      return `<div class="livegame"><div class="score">${side(a, sa, sa > sb)} – ${side(b, sb, sb > sa)}</div>` +
+        `<div class="clock">${esc(g.detail || g.label)}</div><div class="risk">${risk}</div></div>`;
+    }).join('');
   }
 
   function sameTeams(a, b) {
@@ -481,6 +554,9 @@
     }
   }
   function applyPending() { $('newresults').hidden = true; }
+
+  // Hook for tests and external scripts (e.g. feeding a static export live scores): same payload as /api/live.
+  window.imperialism = { setLive: (snap) => { setLive(snap); return S.contested.length; } };
 
   function esc(s) { return String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
 

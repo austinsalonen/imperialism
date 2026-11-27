@@ -46,6 +46,17 @@ body {
 .ev-main { font-size: 15px; font-weight: 600; margin-top: 2px; }
 .ev-main .sw { display: inline-block; width: 10px; height: 10px; border-radius: 2px; vertical-align: -1px; margin-right: 4px; }
 .ev-note { color: var(--muted); font-size: 12px; margin-top: 3px; }
+.livebox { min-height: 0; padding-bottom: 8px; }
+.livebox .ev-label .dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--ok); margin-right: 6px; animation: blink 1.6s infinite; }
+.livegame { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; padding: 5px 0; border-top: 1px solid var(--line); font-size: 13px; }
+.livegame:first-child { border-top: 0; }
+.livegame .score { font-weight: 600; }
+.livegame .score .sw { display: inline-block; width: 10px; height: 10px; border-radius: 2px; vertical-align: -1px; margin: 0 4px 0 0; }
+.livegame .score .sw + .sw { margin-left: 6px; }
+.livegame .lead { font-weight: 800; }
+.livegame .clock { color: var(--muted); font-size: 11px; text-align: right; font-variant-numeric: tabular-nums; }
+.livegame .risk { grid-column: 1 / -1; color: var(--muted); font-size: 11.5px; }
+.livegame .risk b { color: var(--warn); font-weight: 600; }
 .standings-hdr { display: flex; justify-content: space-between; padding: 8px 14px 4px; font-size: 11px; text-transform: uppercase; letter-spacing: .5px; color: var(--muted); }
 #standings { list-style: none; margin: 0; padding: 0 8px 8px; overflow-y: auto; position: relative; flex: 1; }
 #standings li {
@@ -100,6 +111,10 @@ button:disabled { opacity: .35; cursor: default; }
 }
 .county.lost { animation: lost .9s ease-out; }
 @keyframes lost { 0% { filter: brightness(.3); } 100% { filter: none; } }
+/* A game in progress: the trailing team's land breathes slowly toward the leader's color.
+   Animations outrank the inline fill, so the owner's color is restored the moment the class goes. */
+.county.contested { animation: contest 3.2s ease-in-out infinite alternate; }
+@keyframes contest { 0%, 20% { fill: var(--own); } 80%, 100% { fill: var(--to); } }
 .state { fill: none; stroke: #e8edf2; stroke-opacity: .5; stroke-width: .8; stroke-linejoin: round; pointer-events: none; }
 .seat { fill: #fff; fill-opacity: .9; stroke: #000; stroke-width: .4; pointer-events: none; r: 1.3px; }
 .label { pointer-events: auto; cursor: pointer; transition: transform .8s cubic-bezier(.2,.8,.2,1), opacity .4s; }

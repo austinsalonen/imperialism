@@ -3,6 +3,7 @@
 
 use crate::codec;
 use crate::engine::{self, GameState, MapData};
+use crate::espn::{self, LiveGame};
 use crate::model::{self, Game, LeagueFile};
 use anyhow::{Context, Result};
 use axum::{
@@ -16,8 +17,8 @@ use axum::{
     Json, Router,
 };
 use futures::stream::Stream;
-use serde::Deserialize;
-use std::collections::HashMap;
+use serde::{Deserialize, Serialize};
+use std::collections::{HashMap, HashSet};
 use std::convert::Infallible;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -36,6 +37,13 @@ pub struct SeasonState {
     pub gz: Arc<String>,
 }
 
+/// In-progress games pushed to open pages (`/api/live` and SSE `live` messages).
+#[derive(Clone, Default, PartialEq, Serialize)]
+pub struct LiveSnapshot {
+    pub season: String,
+    pub games: Vec<LiveGame>,
+}
+
 pub struct App {
     pub dir: PathBuf,
     pub map: Arc<MapData>,
@@ -46,6 +54,7 @@ pub struct App {
     pub version: AtomicU64,
     pub tx: broadcast::Sender<String>,
     pub token: Option<String>,
+    pub live: RwLock<Arc<LiveSnapshot>>,
 }
 
 impl App {
@@ -85,6 +94,12 @@ impl App {
         let msg = serde_json::json!({ "type": "update", "version": version, "season": current });
         let _ = self.tx.send(msg.to_string());
     }
+
+    fn broadcast_live(&self) {
+        let snap = self.live.read().unwrap().clone();
+        let msg = serde_json::json!({ "type": "live", "season": snap.season, "games": snap.games });
+        let _ = self.tx.send(msg.to_string());
+    }
 }
 
 pub async fn serve(dir: PathBuf, map: MapData, host: String, port: u16, token: Option<String>) -> Result<()> {
@@ -102,6 +117,7 @@ pub async fn serve(dir: PathBuf, map: MapData, host: String, port: u16, token: O
         version: AtomicU64::new(0),
         tx,
         token,
+        live: RwLock::new(Arc::new(LiveSnapshot::default())),
     });
     app.reload().context("initial load")?;
     {
@@ -159,12 +175,42 @@ pub async fn serve(dir: PathBuf, map: MapData, host: String, port: u16, token: O
         }
     }
 
+    // Poll the live scoreboard while games are in progress and push scores to open pages.
+    // One request per poll; the interval relaxes to five minutes when nothing is on.
+    if let Some(src) = app.league.read().unwrap().source.clone() {
+        if src.live_poll_secs > 0 {
+            let app = app.clone();
+            tokio::spawn(async move {
+                let fast = Duration::from_secs(src.live_poll_secs.max(20));
+                let slow = Duration::from_secs((src.live_poll_secs * 5).max(300));
+                let mut synced_for: HashSet<String> = HashSet::new();
+                loop {
+                    let wait = match live_once(&app, &mut synced_for).await {
+                        Ok(soon) => {
+                            if soon {
+                                fast
+                            } else {
+                                slow
+                            }
+                        }
+                        Err(e) => {
+                            tracing::warn!("live poll failed: {e:#}");
+                            slow
+                        }
+                    };
+                    tokio::time::sleep(wait).await;
+                }
+            });
+        }
+    }
+
     let router = Router::new()
         .route("/", get(index))
         .route("/app.js", get(app_js))
         .route("/style.css", get(style_css))
         .route("/api/map", get(api_map))
         .route("/api/state", get(api_state))
+        .route("/api/live", get(api_live))
         .route("/api/events", get(api_events))
         .route("/api/games", post(api_add_game))
         .route("/map.svg", get(api_svg))
@@ -196,6 +242,68 @@ async fn sync_once(app: &App) -> Result<Option<usize>> {
     );
     model::write_games(&app.dir, &season, &model::GamesFile { sample: false, games: fetched.games.clone() }, &header)?;
     Ok(Some(fetched.games.len()))
+}
+
+/// One live poll. Returns true when a game is on or starts within 15 minutes, so the caller
+/// polls at the fast interval. A final the season file does not have yet triggers a full sync,
+/// once per final (`synced_for`), so a game the season fetch cannot see does not re-sync forever.
+async fn live_once(app: &App, synced_for: &mut HashSet<String>) -> Result<bool> {
+    let league = app.league.read().unwrap().clone();
+    let Some(src) = &league.source else { return Ok(false) };
+    let season = league.league.season.clone();
+    let roster: Vec<model::Team> = league.teams.iter().filter(|t| t.active_in(&season)).cloned().collect();
+    let live = espn::fetch_live(src, &roster).await?;
+
+    let known = model::load_games(&app.dir, &season, &season)?;
+    let new_finals: Vec<&String> = live.finals.iter().filter(|id| !known.games.iter().any(|g| &g.id == *id) && !synced_for.contains(*id)).collect();
+    if !new_finals.is_empty() {
+        synced_for.extend(new_finals.into_iter().cloned());
+        match sync_once(app).await {
+            Ok(Some(n)) => tracing::info!("live: new final, season file updated ({n} games)"),
+            Ok(None) => {}
+            Err(e) => tracing::warn!("live: sync after final failed: {e:#}"),
+        }
+    }
+
+    let snap = Arc::new(LiveSnapshot { season, games: live.games });
+    let prev = app.live.read().unwrap().clone();
+    if *prev != *snap {
+        if !snap.games.is_empty() || !prev.games.is_empty() {
+            tracing::info!(
+            "live: {} in progress{}",
+            snap.games.len(),
+            snap.games.iter().map(|g| format!(" · {} {}-{} {} ({})", g.teams[0], g.score[0], g.score[1], g.teams[1], g.detail)).collect::<String>()
+            );
+        }
+        *app.live.write().unwrap() = snap.clone();
+        app.broadcast_live();
+    }
+    let soon = !snap.games.is_empty() || live.next_start.as_deref().is_some_and(|t| starts_within(t, 15 * 60));
+    Ok(soon)
+}
+
+/// True when the ISO 8601 UTC timestamp (`2026-11-27T20:00Z`) is already past or less than `secs` away.
+fn starts_within(iso: &str, secs: u64) -> bool {
+    let Some(ts) = parse_utc(iso) else { return false };
+    let now = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0);
+    ts - now < secs as i64
+}
+
+/// Minimal `YYYY-MM-DDTHH:MM[:SS]Z` parser (days from civil, no leap seconds).
+fn parse_utc(iso: &str) -> Option<i64> {
+    let (date, time) = iso.split_once('T')?;
+    let mut d = date.split('-').map(|x| x.parse::<i64>().ok());
+    let (y, m, day) = (d.next()??, d.next()??, d.next()??);
+    let mut t = time.trim_end_matches('Z').split(':').map(|x| x.parse::<i64>().ok());
+    let (hh, mm) = (t.next()??, t.next()??);
+    let ss = t.next().flatten().unwrap_or(0);
+    let (y, m) = if m <= 2 { (y - 1, m + 9) } else { (y, m - 3) };
+    let era = y.div_euclid(400);
+    let yoe = y - era * 400;
+    let doy = (153 * m + 2) / 5 + day - 1;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    let days = era * 146097 + doe - 719468;
+    Some(days * 86400 + hh * 3600 + mm * 60 + ss)
 }
 
 fn mtimes(dir: &PathBuf) -> Vec<(String, Option<SystemTime>)> {
@@ -271,6 +379,11 @@ async fn api_state(State(app): State<Arc<App>>, Query(q): Query<SeasonQ>) -> Res
     }
 }
 
+async fn api_live(State(app): State<Arc<App>>) -> Response {
+    let snap = app.live.read().unwrap().clone();
+    ([(header::CACHE_CONTROL, "no-store")], Json(serde_json::json!({ "season": snap.season, "games": snap.games }))).into_response()
+}
+
 async fn api_svg(State(app): State<Arc<App>>, Query(q): Query<SeasonQ>) -> Response {
     match app.season(q.season.as_deref()) {
         Some(s) => {
@@ -329,4 +442,15 @@ async fn api_add_game(
 
 fn fnv1a(bytes: &[u8]) -> u64 {
     bytes.iter().fold(0xcbf29ce484222325u64, |h, &b| (h ^ b as u64).wrapping_mul(0x100000001b3))
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn parses_utc_timestamps() {
+        assert_eq!(super::parse_utc("1970-01-01T00:00Z"), Some(0));
+        assert_eq!(super::parse_utc("2026-11-27T20:00Z"), Some(1795809600));
+        assert_eq!(super::parse_utc("2024-02-29T12:30:15Z"), Some(1709209815));
+        assert_eq!(super::parse_utc("garbage"), None);
+    }
 }

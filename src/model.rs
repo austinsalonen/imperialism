@@ -38,6 +38,10 @@ pub struct Source {
     /// The server re-fetches this often (seconds). 0 disables polling.
     #[serde(default)]
     pub poll_secs: u64,
+    /// While games are in progress the server polls the live scoreboard this often (seconds)
+    /// and pushes scores to open pages. 0 disables live polling.
+    #[serde(default = "default_live_poll_secs")]
+    pub live_poll_secs: u64,
 }
 
 fn default_regular_weeks() -> u32 {
@@ -45,6 +49,9 @@ fn default_regular_weeks() -> u32 {
 }
 fn default_post_weeks() -> u32 {
     5
+}
+fn default_live_poll_secs() -> u64 {
+    60
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
