@@ -3,6 +3,10 @@
 use crate::engine::{GameState, MapData};
 use std::fmt::Write;
 
+/// Regions smaller than this (map px^2, roughly three average counties) only get a label
+/// when they are the team's biggest holding.
+pub const MIN_LABEL_AREA: f64 = 150.0;
+
 pub fn render_svg(map: &MapData, state: &GameState, step: usize) -> String {
     let owner = state.owners_at(step.min(state.steps.len()));
     let mut s = String::new();
@@ -25,28 +29,25 @@ pub fn render_svg(map: &MapData, state: &GameState, step: usize) -> String {
     }
     s.push_str("</g>");
 
-    // Labels at the area-weighted centroid of each team's territory.
-    let mut acc: Vec<(f64, f64, f64)> = vec![(0.0, 0.0, 0.0); state.teams.len()];
-    for (i, c) in map.counties.iter().enumerate() {
-        let a = &mut acc[owner[i]];
-        a.0 += c.area;
-        a.1 += c.x * c.area;
-        a.2 += c.y * c.area;
+    // One label per connected region a team controls (the largest region always, smaller ones if sizable).
+    let regions = crate::engine::territories(map, &owner);
+    let mut largest: Vec<f64> = vec![0.0; state.teams.len()];
+    for r in &regions {
+        largest[r.team] = largest[r.team].max(r.area);
     }
-    s.push_str(r##"<g text-anchor="middle" font-weight="700" font-size="9" paint-order="stroke" stroke="#0f141a" stroke-width="2.5" stroke-linejoin="round" fill="#fff">"##);
-    for (ti, t) in state.teams.iter().enumerate() {
-        let (a, sx, sy) = acc[ti];
-        if a <= 0.0 {
+    s.push_str(r##"<g text-anchor="middle" font-weight="700" paint-order="stroke" stroke="#0f141a" stroke-width="2.5" stroke-linejoin="round" fill="#fff">"##);
+    for r in &regions {
+        if r.area < MIN_LABEL_AREA && r.area < largest[r.team] {
             continue;
         }
-        let size = (7.0 + (a / 400.0).sqrt()).min(26.0);
+        let size = (6.0 + (r.area / 400.0).sqrt()).min(26.0);
         let _ = write!(
             s,
-            r##"<text x="{:.1}" y="{:.1}" font-size="{:.1}">{}</text>"##,
-            sx / a,
-            sy / a + size * 0.35,
+            r#"<text x="{:.1}" y="{:.1}" font-size="{:.1}">{}</text>"#,
+            r.x,
+            r.y + size * 0.35,
             size,
-            escape(&t.abbr)
+            escape(&state.teams[r.team].abbr)
         );
     }
     s.push_str("</g>");

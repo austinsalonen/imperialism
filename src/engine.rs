@@ -39,6 +39,8 @@ pub struct MapData {
     pub height: f64,
     pub counties: Vec<County>,
     pub states: Vec<StateOutline>,
+    /// Indexes of the counties that share a border with each county.
+    pub neighbors: Vec<Vec<usize>>,
     #[serde(skip)]
     pub polygons: Vec<Vec<Vec<Vec<(f64, f64)>>>>,
     #[serde(skip)]
@@ -58,6 +60,7 @@ pub fn build_map(topojson: &str, include_alaska_hawaii: bool) -> Result<MapData>
 
     let mut counties = Vec::new();
     let mut polygons = Vec::new();
+    let mut arc_users: HashMap<usize, Vec<usize>> = HashMap::new();
     for f in topo.features("counties").context("counties layer")? {
         if !keep(&f.id) {
             continue;
@@ -74,6 +77,9 @@ pub fn build_map(topojson: &str, include_alaska_hawaii: bool) -> Result<MapData>
             })
             .collect();
         let (area, x, y) = geo::polygons_area_centroid(&projected);
+        for &a in &f.arcs {
+            arc_users.entry(a).or_default().push(counties.len());
+        }
         counties.push(County {
             state: f.id[0..2].to_string(),
             id: f.id,
@@ -86,6 +92,17 @@ pub fn build_map(topojson: &str, include_alaska_hawaii: bool) -> Result<MapData>
             area,
         });
         polygons.push(projected);
+    }
+
+    let mut neighbors: Vec<Vec<usize>> = vec![Vec::new(); counties.len()];
+    for users in arc_users.values() {
+        for &a in users {
+            for &b in users {
+                if a != b && !neighbors[a].contains(&b) {
+                    neighbors[a].push(b);
+                }
+            }
+        }
     }
 
     let mut states = Vec::new();
@@ -106,7 +123,7 @@ pub fn build_map(topojson: &str, include_alaska_hawaii: bool) -> Result<MapData>
         states.push(StateOutline { id: f.id, d: geo::svg_path(&projected) });
     }
 
-    Ok(MapData { width: proj.width, height: proj.height, counties, states, polygons, proj })
+    Ok(MapData { width: proj.width, height: proj.height, counties, states, neighbors, polygons, proj })
 }
 
 #[derive(Serialize, Clone)]
@@ -283,6 +300,58 @@ pub fn replay(map: &MapData, league: &LeagueFile, games: &GamesFile, version: u6
         steps,
         warnings,
     }
+}
+
+/// A connected region of one team's territory.
+pub struct Territory {
+    pub team: usize,
+    pub area: f64,
+    /// Label anchor: the owned county centroid nearest the region's area-weighted centroid.
+    pub x: f64,
+    pub y: f64,
+}
+
+/// Split the ownership map into connected regions (flood fill over county adjacency).
+pub fn territories(map: &MapData, owner: &[usize]) -> Vec<Territory> {
+    let mut seen = vec![false; owner.len()];
+    let mut out = Vec::new();
+    for start in 0..owner.len() {
+        if seen[start] {
+            continue;
+        }
+        let team = owner[start];
+        let mut stack = vec![start];
+        let mut members = Vec::new();
+        seen[start] = true;
+        while let Some(c) = stack.pop() {
+            members.push(c);
+            for &n in &map.neighbors[c] {
+                if !seen[n] && owner[n] == team {
+                    seen[n] = true;
+                    stack.push(n);
+                }
+            }
+        }
+        let (mut area, mut sx, mut sy) = (0.0, 0.0, 0.0);
+        for &c in &members {
+            let k = &map.counties[c];
+            area += k.area;
+            sx += k.x * k.area;
+            sy += k.y * k.area;
+        }
+        let (cx, cy) = if area > 0.0 { (sx / area, sy / area) } else { (map.counties[start].x, map.counties[start].y) };
+        let anchor = members
+            .iter()
+            .map(|&c| &map.counties[c])
+            .min_by(|a, b| {
+                let da = (a.x - cx).powi(2) + (a.y - cy).powi(2);
+                let db = (b.x - cx).powi(2) + (b.y - cy).powi(2);
+                da.partial_cmp(&db).unwrap()
+            })
+            .unwrap();
+        out.push(Territory { team, area, x: anchor.x, y: anchor.y });
+    }
+    out
 }
 
 /// Relative luminance of a #rrggbb color (0 = black, 1 = white).

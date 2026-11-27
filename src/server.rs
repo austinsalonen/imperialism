@@ -28,6 +28,7 @@ pub struct App {
     pub dir: PathBuf,
     pub map: Arc<MapData>,
     pub map_json: Arc<String>,
+    pub map_etag: String,
     pub state: RwLock<Arc<GameState>>,
     pub state_json: RwLock<Arc<String>>,
     pub version: AtomicU64,
@@ -58,12 +59,14 @@ impl App {
 
 pub async fn serve(dir: PathBuf, map: MapData, host: String, port: u16, token: Option<String>) -> Result<()> {
     let map_json = serde_json::to_string(&map)?;
+    let map_etag = format!("\"{:016x}\"", fnv1a(map_json.as_bytes()));
     let (tx, _) = broadcast::channel(64);
     let dummy = engine::replay(&map, &model::load_league(&dir)?, &model::GamesFile::default(), 0);
     let app = Arc::new(App {
         dir: dir.clone(),
         map: Arc::new(map),
         map_json: Arc::new(map_json),
+        map_etag,
         state: RwLock::new(Arc::new(dummy)),
         state_json: RwLock::new(Arc::new(String::new())),
         version: AtomicU64::new(0),
@@ -143,16 +146,27 @@ async fn style_css() -> Response {
     ([(header::CONTENT_TYPE, "text/css; charset=utf-8")], include_str!("../assets/style.css")).into_response()
 }
 
-async fn api_map(State(app): State<Arc<App>>) -> Response {
+async fn api_map(State(app): State<Arc<App>>, headers: HeaderMap) -> Response {
+    // The map is large but immutable for a given binary+data file: let browsers cache it,
+    // but make them revalidate so a new build is picked up immediately.
+    let etag = app.map_etag.clone();
+    if headers.get(header::IF_NONE_MATCH).and_then(|v| v.to_str().ok()) == Some(etag.as_str()) {
+        return (StatusCode::NOT_MODIFIED, [(header::ETAG, etag)]).into_response();
+    }
     let body = app.map_json.as_str().to_owned();
     (
         [
-            (header::CONTENT_TYPE, "application/json"),
-            (header::CACHE_CONTROL, "public, max-age=86400"),
+            (header::CONTENT_TYPE, "application/json".to_string()),
+            (header::CACHE_CONTROL, "no-cache".to_string()),
+            (header::ETAG, etag),
         ],
         body,
     )
         .into_response()
+}
+
+fn fnv1a(bytes: &[u8]) -> u64 {
+    bytes.iter().fold(0xcbf29ce484222325u64, |h, &b| (h ^ b as u64).wrapping_mul(0x100000001b3))
 }
 
 async fn api_state(State(app): State<Arc<App>>) -> Response {

@@ -44,6 +44,8 @@ pub struct Feature {
     pub id: String,
     pub name: String,
     pub polygons: Vec<Vec<Ring>>,
+    /// Absolute indexes of every arc this feature uses (shared arcs = shared borders).
+    pub arcs: Vec<usize>,
 }
 
 pub struct Topology {
@@ -92,13 +94,16 @@ impl Topology {
             .and_then(|v| v.as_str())
             .unwrap_or("")
             .to_string();
+        let mut arcs: Vec<usize> = Vec::new();
         let polygons = match g.kind.as_str() {
             "Polygon" => {
                 let rings: Vec<Vec<i64>> = serde_json::from_value(g.arcs.clone())?;
+                arcs.extend(rings.iter().flatten().map(|&i| abs_arc(i)));
                 vec![rings.iter().map(|r| self.ring(r)).collect()]
             }
             "MultiPolygon" => {
                 let polys: Vec<Vec<Vec<i64>>> = serde_json::from_value(g.arcs.clone())?;
+                arcs.extend(polys.iter().flatten().flatten().map(|&i| abs_arc(i)));
                 polys
                     .iter()
                     .map(|rings| rings.iter().map(|r| self.ring(r)).collect())
@@ -109,7 +114,9 @@ impl Topology {
                 vec![]
             }
         };
-        Ok(Feature { id, name, polygons })
+        arcs.sort_unstable();
+        arcs.dedup();
+        Ok(Feature { id, name, polygons, arcs })
     }
 
     fn ring(&self, arc_indexes: &[i64]) -> Ring {
@@ -131,6 +138,14 @@ impl Topology {
             out.extend(pts);
         }
         out
+    }
+}
+
+fn abs_arc(i: i64) -> usize {
+    if i < 0 {
+        (!i) as usize
+    } else {
+        i as usize
     }
 }
 

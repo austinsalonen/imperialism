@@ -89,14 +89,10 @@
     $('counties-total').textContent = `${S.map.counties.length} counties`;
 
     const gSeat = $('seats'); gSeat.innerHTML = '';
-    const gLab = $('labels'); gLab.innerHTML = '';
-    S.labels = g.teams.map((t, i) => {
+    $('labels').innerHTML = '';
+    S.labels = g.teams.map((t) => {
       el('circle', { class: 'seat', cx: t.x.toFixed(1), cy: t.y.toFixed(1) }, gSeat);
-      const grp = el('g', { class: 'label hidden', transform: `translate(${t.x},${t.y})` }, gLab);
-      const tx = el('text', { 'font-size': 9, y: 3 }, grp);
-      tx.textContent = t.abbr;
-      grp.addEventListener('click', () => select(i));
-      return { g: grp, t: tx };
+      return []; // label pool per team, grown on demand (one label per connected region)
     });
 
     const ol = $('standings'); ol.innerHTML = '';
@@ -157,20 +153,11 @@
     // counts & areas
     S.counts = new Array(g.teams.length).fill(0);
     S.areas = new Array(g.teams.length).fill(0);
-    const sx = new Array(g.teams.length).fill(0), sy = new Array(g.teams.length).fill(0);
     S.map.counties.forEach((c, i) => {
       const o = S.owner[i];
-      S.counts[o]++; S.areas[o] += c.area; sx[o] += c.x * c.area; sy[o] += c.y * c.area;
+      S.counts[o]++; S.areas[o] += c.area;
     });
-    // labels at territory centroid, size by area
-    g.teams.forEach((t, i) => {
-      const L = S.labels[i];
-      if (S.areas[i] <= 0) { L.g.classList.add('hidden'); return; }
-      L.g.classList.remove('hidden');
-      const size = Math.min(26, 7 + Math.sqrt(S.areas[i] / 400));
-      L.g.setAttribute('transform', `translate(${(sx[i] / S.areas[i]).toFixed(1)},${(sy[i] / S.areas[i]).toFixed(1)})`);
-      L.t.setAttribute('font-size', size.toFixed(1));
-    });
+    placeLabels();
 
     // event panel
     const step = S.step ? g.steps[S.step - 1] : null;
@@ -206,6 +193,59 @@
       li.classList.toggle('dead', S.counts[ti] === 0);
     });
     $('standings').style.height = (order.length * 32 + 8) + 'px';
+  }
+
+  // ---------- labels: one per connected region ----------
+  const MIN_LABEL_AREA = 150; // map px^2; smaller regions are labelled only if they are a team's largest
+  function regions() {
+    const { counties, neighbors } = S.map;
+    const seen = new Uint8Array(counties.length);
+    const out = [];
+    for (let start = 0; start < counties.length; start++) {
+      if (seen[start]) continue;
+      const team = S.owner[start];
+      const stack = [start]; seen[start] = 1;
+      let area = 0, sx = 0, sy = 0; const members = [];
+      while (stack.length) {
+        const c = stack.pop(); members.push(c);
+        const k = counties[c]; area += k.area; sx += k.x * k.area; sy += k.y * k.area;
+        for (const n of neighbors[c]) if (!seen[n] && S.owner[n] === team) { seen[n] = 1; stack.push(n); }
+      }
+      const cx = area ? sx / area : counties[start].x, cy = area ? sy / area : counties[start].y;
+      // Anchor on an owned county so the label never floats over someone else's land.
+      let best = members[0], bd = Infinity;
+      for (const c of members) { const d = (counties[c].x - cx) ** 2 + (counties[c].y - cy) ** 2; if (d < bd) { bd = d; best = c; } }
+      out.push({ team, area, x: counties[best].x, y: counties[best].y });
+    }
+    return out;
+  }
+  function labelFor(ti, k) {
+    const pool = S.labels[ti];
+    if (!pool[k]) {
+      const t = S.game.teams[ti];
+      const grp = el('g', { class: 'label hidden', transform: `translate(${t.x},${t.y})` }, $('labels'));
+      const tx = el('text', { 'font-size': 9, y: 3 }, grp);
+      tx.textContent = t.abbr;
+      grp.addEventListener('click', () => select(ti));
+      pool[k] = { g: grp, t: tx };
+    }
+    return pool[k];
+  }
+  function placeLabels() {
+    const byTeam = S.game.teams.map(() => []);
+    for (const r of regions()) byTeam[r.team].push(r);
+    byTeam.forEach((list, ti) => {
+      list.sort((a, b) => b.area - a.area);
+      let k = 0;
+      list.forEach((r, idx) => {
+        if (idx > 0 && r.area < MIN_LABEL_AREA) return;
+        const L = labelFor(ti, k++);
+        L.g.classList.remove('hidden');
+        L.g.setAttribute('transform', `translate(${r.x.toFixed(1)},${r.y.toFixed(1)})`);
+        L.t.setAttribute('font-size', Math.min(26, 6 + Math.sqrt(r.area / 400)).toFixed(1));
+      });
+      for (; k < S.labels[ti].length; k++) S.labels[ti][k].g.classList.add('hidden');
+    });
   }
 
   // ---------- svg animations ----------
