@@ -124,9 +124,31 @@ button:disabled { opacity: .35; cursor: default; }
 .ring { fill: none; stroke-width: 1.5; pointer-events: none; }
 #fx { pointer-events: none; }
 
+.grip { display: none; }
+
+/* Narrow screens: the side panel is a bottom sheet over the map. Collapsed, the current
+   result and the standings header peek above the controls (--peek, measured in app.js);
+   drag or tap the top of the sheet to slide the standings up. */
 @media (max-width: 900px) {
-  #main { grid-template-columns: 1fr; grid-template-rows: 1fr auto; }
-  #side { border-left: 0; border-top: 1px solid var(--line); max-height: 40vh; }
-  #controls { grid-template-columns: auto 1fr; }
+  body { height: 100dvh; }
+  #hdr { padding: 8px 12px; }
+  #main { grid-template-columns: 1fr; position: relative; overflow: hidden; }
+  #mapwrap { padding-bottom: calc(var(--peek, 150px) + 8px); }
+  #map { max-height: none; }
+  #side {
+    position: absolute; left: 0; right: 0; bottom: 0; height: 88%; z-index: 2;
+    border-left: 0; border-top: 1px solid var(--line); border-radius: 14px 14px 0 0;
+    box-shadow: 0 -6px 24px #0008;
+    transform: translateY(calc(100% - var(--peek, 150px)));
+    transition: transform .3s cubic-bezier(.2,.8,.2,1);
+  }
+  #side.open { transform: none; }
+  #side.dragging { transition: none; }
+  .grip { display: block; height: 22px; flex: none; cursor: grab; touch-action: none; position: relative; }
+  .grip::before { content: ""; position: absolute; left: 50%; top: 8px; width: 40px; height: 4px; margin-left: -20px; border-radius: 2px; background: var(--line); }
+  #side .event, #side .standings-hdr { touch-action: none; }
+  #side .event { padding-top: 0; min-height: 0; }
+  #standings { flex: 1 1 0; min-height: 0; height: auto !important; overscroll-behavior: contain; }
+  #controls { grid-template-columns: auto 1fr; z-index: 3; }
   #stepinfo, .speed { display: none; }
 }

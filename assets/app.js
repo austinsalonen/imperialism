@@ -62,6 +62,7 @@
       connectLive();
     }
     bindControls();
+    bindSheet();
   }
 
   function hashStep() {
@@ -557,6 +558,54 @@
 
   // Hook for tests and external scripts (e.g. feeding a static export live scores): same payload as /api/live.
   window.imperialism = { setLive: (snap) => { setLive(snap); return S.contested.length; } };
+
+  // ---------- bottom sheet (narrow screens) ----------
+  // The sheet's collapsed height is everything above the standings list; drag the top
+  // of the sheet (grip, result, standings header) to slide it, or tap to toggle.
+  const narrow = matchMedia('(max-width: 900px)');
+  function bindSheet() {
+    const side = $('side'), grip = $('grip'), list = $('standings');
+    // Set on #main so both the sheet and the map's bottom padding see it.
+    const ro = new ResizeObserver(() => $('main').style.setProperty('--peek', list.offsetTop + 'px'));
+    for (const n of [grip, $('event'), $('livebox'), side.querySelector('.standings-hdr')]) ro.observe(n);
+    const setOpen = (open) => {
+      side.classList.toggle('open', open);
+      grip.setAttribute('aria-expanded', open);
+      grip.setAttribute('aria-label', open ? 'Hide standings' : 'Show standings');
+    };
+    grip.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); setOpen(!side.classList.contains('open')); }
+    });
+    let drag = null;
+    side.addEventListener('pointerdown', (e) => {
+      if (!narrow.matches || list.contains(e.target) || e.target.closest('a, button, select')) return;
+      const r = side.getBoundingClientRect();
+      drag = { id: e.pointerId, y0: e.clientY, t0: e.timeStamp, open: side.classList.contains('open'),
+               closed: r.height - list.offsetTop, dy: 0 };
+      side.setPointerCapture(e.pointerId);
+      side.classList.add('dragging');
+    });
+    side.addEventListener('pointermove', (e) => {
+      if (!drag || e.pointerId !== drag.id) return;
+      drag.dy = e.clientY - drag.y0;
+      const y = Math.min(drag.closed, Math.max(0, (drag.open ? 0 : drag.closed) + drag.dy));
+      side.style.transform = `translateY(${y}px)`;
+    });
+    const end = (e) => {
+      if (!drag || e.pointerId !== drag.id) return;
+      const { dy, open, t0 } = drag; drag = null;
+      side.classList.remove('dragging');
+      side.style.transform = '';
+      const fling = Math.abs(dy) / Math.max(1, e.timeStamp - t0) > 0.4;
+      if (Math.abs(dy) < 8) setOpen(!open); // a tap
+      else if (fling || Math.abs(dy) > 60) setOpen(dy < 0);
+      else setOpen(open);
+    };
+    side.addEventListener('pointerup', end);
+    side.addEventListener('pointercancel', end);
+    // Picking a team on a phone means "show me its empire": drop the sheet so the map shows.
+    list.addEventListener('click', () => { if (narrow.matches) setTimeout(() => setOpen(false), 150); });
+  }
 
   function esc(s) { return String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
 
