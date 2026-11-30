@@ -78,6 +78,9 @@ enum Cmd {
     },
     /// Validate a variant and print the opening territory and history summary.
     Check,
+    /// Read the live scoreboard once and print JSON: games in progress, finals missing from
+    /// the season file, and the next kick-off. For schedulers that rebuild when a game ends.
+    Live,
 }
 
 fn variant_dir(cli: &Cli) -> Result<PathBuf> {
@@ -166,6 +169,23 @@ async fn main() -> Result<()> {
                     );
                 }
             }
+            Ok(())
+        }
+        Cmd::Live => {
+            let src = league.source.as_ref().context("league.toml has no [source] section")?;
+            let roster: Vec<model::Team> = league.teams.iter().filter(|t| t.active_in(&current)).cloned().collect();
+            let live = espn::fetch_live(src, &roster).await?;
+            let known = model::load_games(&dir, &current, &current)?;
+            let new_finals: Vec<&String> = live.finals.iter().filter(|id| !known.games.iter().any(|g| &g.id == *id)).collect();
+            println!(
+                "{}",
+                serde_json::json!({
+                    "season": current,
+                    "in_progress": live.games.len(),
+                    "new_finals": new_finals,
+                    "next_start": live.next_start,
+                })
+            );
             Ok(())
         }
         Cmd::Export { out } => {

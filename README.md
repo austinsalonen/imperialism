@@ -213,6 +213,7 @@ imperialism export   --variant nfl --out imperialism.html
 imperialism check    --variant fbs [--season 2026]   # validate, opening territory, history summary
 imperialism render   --variant fcs [--step 12] --out map.svg
 imperialism add-game --variant nfl --winner X --loser Y [--date D] [--label L] [--score 21-17] [--tie] [--note N]
+imperialism live     --variant nfl                       # one scoreboard read as JSON: in progress, unsaved finals, next kick-off
 ```
 
 Global flags: `--variant` (default `example`), `--variants-dir` (default `variants`),
